@@ -1,0 +1,6 @@
+*
+!api/app
+!web/public/data
+!pyproject.toml
+!uv.lock
+**/__pycache__

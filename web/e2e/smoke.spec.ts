@@ -22,6 +22,15 @@ test("loads with an example, searches a brand, enforces a rule and exports", asy
   await expect(page.locator("#coverage-value")).toHaveText(/\d+%/);
 
   // 2. Keyboard brand search.
+  // The full list opens on focus and must paint above the panel sections below it.
+  await page.locator("#brand-input").click();
+  const list = await page.locator("#brand-list").boundingBox();
+  expect(list?.height).toBeGreaterThan(200);
+  const onTop = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x ?? 0, y ?? 0)?.closest("#brand-list") !== null,
+    [(list?.x ?? 0) + 40, (list?.y ?? 0) + (list?.height ?? 0) - 8],
+  );
+  expect(onTop).toBe(true);
   await page.locator("#brand-input").fill("philz");
   await expect(page.getByRole("option", { name: /Philz Coffee/ })).toBeVisible();
   await page.keyboard.press("Enter");

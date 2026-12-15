@@ -4,7 +4,7 @@
 
 **Pick a competitor brand in San Francisco and get a ready-to-upload list of Meta or Google Ads radius targets around every one of its open locations, with every exclusion explained.**
 
-Live: **DEPLOYED_URL** (the map loads instantly; the export service is on a free tier and can take up to a minute to wake up)
+Live: **https://radius-9hs7.onrender.com** (the map loads instantly; the export service is on a free tier and can take up to a minute to wake up)
 
 ![Radius showing Starbucks' 31 San Francisco locations with 0.75 mi circles](docs/screenshot.png)
 

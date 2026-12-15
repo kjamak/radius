@@ -1,0 +1,13 @@
+# One command runs the whole app:  docker compose up --build   ->  http://localhost:8080
+services:
+  api:
+    build: { context: ., dockerfile: api/Dockerfile }
+    environment:
+      LOG_LEVEL: INFO
+    ports: ["8000:8000"]
+
+  web:
+    build: { context: ., dockerfile: web/Dockerfile }
+    ports: ["8080:80"]
+    depends_on:
+      api: { condition: service_healthy }

@@ -68,6 +68,21 @@ test("explains a failed export and offers a retry", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
+test("rejects a response that is not from the export service", async ({ page }) => {
+  // What a static host returns for an unknown path when the API URL is misconfigured.
+  await page.route("**/api/export", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Radius</title>" }),
+  );
+  await page.goto("/?b=starbucks&p=google&r=1&u=mi");
+  let downloaded = false;
+  page.on("download", () => {
+    downloaded = true;
+  });
+  await page.locator("#btn-csv").click();
+  await expect(page.locator("#export-status")).toContainText("unexpected response");
+  expect(downloaded).toBe(false);
+});
+
 test("shows a designed error when the data cannot load", async ({ page }) => {
   await page.route("**/data/places.json", (route) => route.fulfill({ status: 500 }));
   await page.goto("/");

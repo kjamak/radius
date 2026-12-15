@@ -44,7 +44,9 @@ export async function warmUp(onStatus: (s: ApiStatus) => void): Promise<void> {
   }, 1500);
   try {
     const r = await fetchWithTimeout(`${API_BASE}/healthz`, {}, COLD_START_TIMEOUT_MS);
-    onStatus(r.ok ? "ready" : "down");
+    // A misrouted request can get the SPA's index.html with a 200, so check the body too.
+    const body = (await r.json().catch(() => null)) as { status?: string } | null;
+    onStatus(r.ok && body?.status === "ok" ? "ready" : "down");
   } catch {
     onStatus("down");
   } finally {
@@ -90,12 +92,17 @@ export async function requestExport(body: ExportRequest): Promise<ExportResult> 
   if (!response.ok) {
     return { ok: false, kind: "failed", message: `The export service returned an error (HTTP ${String(response.status)}).` };
   }
+  const count = response.headers.get("X-Location-Count");
+  if (count === null) {
+    // Not our API (e.g. a static host answering with index.html): never hand that over as an export.
+    return { ok: false, kind: "failed", message: "Got an unexpected response instead of the export service." };
+  }
   const disposition = response.headers.get("Content-Disposition") ?? "";
   return {
     ok: true,
     text: await response.text(),
     filename: /filename="([^"]+)"/.exec(disposition)?.[1] ?? "radius-export.txt",
     mediaType: response.headers.get("Content-Type") ?? "text/plain",
-    count: Number(response.headers.get("X-Location-Count") ?? "0"),
+    count: Number(count),
   };
 }

@@ -22,7 +22,7 @@ Short log of the choices that shaped Radius: what I picked, why, and what I reje
 
 **Duplicate distance 30 m.** About one building. Counts are fairly flat across distances (97 at 10 m, 148 at 30 m, 171 at 50 m), and at the platforms' minimum radius of 1 km two pins 30 m apart target the same people. The better record is kept: open status, brand tag, name agrees with brand, then confidence. Found with a grid index (3×3 cell lookup), not all pairs.
 
-**`operating_status` missing = open.** Most places have no status. Treating "not set" as closed would drop a quarter of the data. Confidence does not catch closures either: two Peet's stores that closed in January 2026 are still `open` at 0.99. The README states this limit.
+**`operating_status` missing = open.** Most places have no status. Treating "not set" as closed would drop a quarter of the data. Confidence does not catch closures either: two Peet's stores that closed in January 2026 are still `open` at 0.99. The README says so.
 
 **Thinning is precomputed as one number per location.** The pipeline orders each brand's locations by farthest-point traversal (Gonzalez) and stores each location's distance to the ones before it. Thinning at radius *r* is then `spread >= r`: kept centers are at least *r* apart, and every dropped location is within *r* of a kept one. The API and the UI apply the same comparison to the same stored number, so their results agree without duplicating the algorithm in TypeScript. *Rejected:* computing thinning in the browser, which would put business logic in two languages.
 
@@ -44,6 +44,27 @@ Short log of the choices that shaped Radius: what I picked, why, and what I reje
 
 **OpenFreeMap basemap.** Free, no API key, commercial use allowed. *Rejected:* Protomaps' hosted API (needs a key, non-commercial use only) and Overture's own PMTiles (Overture says they aren't a production basemap).
 
-**No Kubernetes.** One stateless container and a static site. Docker + compose is enough to run it anywhere. Scaling is written up in the README instead of built.
+**No Kubernetes.** One stateless container and a static site. Docker + compose is enough to run it anywhere. Scaling is written up below instead of built.
 
 **Meta export uses the API format, not an Ads Manager paste format.** Meta's Marketing API documents `custom_locations` (lat, long, radius, distance_unit, max 200). I couldn't verify the text format that Ads Manager's "Add locations in bulk" accepts for coordinates (the help pages wouldn't load), so I don't offer one. A format that looks right and fails on upload is worse than none.
+
+## How I verified it
+
+- **pytest (94 tests, 92% coverage):**
+  - platform limits exactly at the edge and one over, in both units
+  - golden-string exports
+  - duplicate detection compared with a brute-force check
+  - the thinning guarantee at several radii
+  - every API error response
+- **Playwright:**
+  - the example on load, keyboard brand search, a rule blocking export, and a real CSV download
+  - the shareable URL reproducing the view, and the failed-export and failed-load states
+- **CI** runs all of that, plus ruff, strict mypy, lint, both Docker builds and a container health check.
+- **Not done:** importing an export into live Google Ads Editor and Meta accounts, which needs ad accounts. The formats follow the documentation linked in `api/app/platforms.py`.
+
+## How this would scale
+
+- **Precompute** per city, or per tile for "anywhere", as a job that runs on each monthly Overture release. Read only the row groups the bbox needs, and use the GERS changelog to reprocess only the places that changed.
+- **Serve** the output from object storage behind a CDN, versioned by release.
+- **Keep the API stateless.** Exports are pure functions of (brand, release, settings), so they can be cached by that key.
+- **Large brands:** split exports across ad sets or campaigns automatically to fit platform limits.

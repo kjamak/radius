@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Pick a competitor brand and get ready-to-upload Meta or Google Ads radius targets around every open location in San Francisco, built from Overture Maps data."
+    />
+    <meta name="theme-color" content="#f4f1ea" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
+    <title>Radius · geo-conquesting lists from Overture Maps</title>
+  </head>
+  <body>
+    <div class="app" id="app" data-state="loading">
+      <aside class="panel" aria-label="Targeting controls">
+        <header class="masthead">
+          <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+            <circle cx="20" cy="20" r="18" />
+            <circle cx="20" cy="20" r="11" />
+            <circle cx="20" cy="20" r="3.5" class="mark-dot" />
+          </svg>
+          <div>
+            <h1>Radius</h1>
+            <p class="tagline">Geo-conquesting target lists · <span id="city-name">San Francisco</span></p>
+          </div>
+        </header>
+
+        <div class="panel-body">
+          <section class="step" aria-labelledby="h-brand">
+            <h2 id="h-brand"><span class="step-n">1</span>Competitor</h2>
+            <div class="combo">
+              <label class="sr-only" for="brand-input">Competitor brand</label>
+              <input
+                id="brand-input"
+                type="text"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="brand-list"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Search chains, e.g. Starbucks"
+              />
+              <svg class="combo-icon" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" />
+              </svg>
+              <ul id="brand-list" role="listbox" aria-label="Chains in this city" hidden></ul>
+            </div>
+            <p class="hint" id="brand-hint">&nbsp;</p>
+          </section>
+
+          <section class="tally" aria-live="polite">
+            <div class="tally-figure">
+              <span class="figure" id="count">–</span>
+              <span class="figure-label">locations<br />targeted</span>
+            </div>
+            <p class="tally-detail" id="count-detail">&nbsp;</p>
+          </section>
+
+          <section class="step" aria-labelledby="h-excluded" id="excluded-section">
+            <h2 id="h-excluded">Left out, and why</h2>
+            <ul class="reasons" id="reasons"></ul>
+            <p class="hint" id="dropped" hidden></p>
+          </section>
+
+          <section class="step" aria-labelledby="h-platform">
+            <h2 id="h-platform"><span class="step-n">2</span>Platform &amp; radius</h2>
+            <div class="segmented" role="radiogroup" aria-label="Ad platform" id="platform">
+              <label><input type="radio" name="platform" value="meta" /><span>Meta</span></label>
+              <label><input type="radio" name="platform" value="google" /><span>Google Ads</span></label>
+            </div>
+            <p class="rule-line" id="rule-line">&nbsp;</p>
+
+            <div class="radius">
+              <label for="radius-range" class="field-label">Radius</label>
+              <div class="radius-controls">
+                <input id="radius-range" type="range" aria-describedby="rule-line" />
+                <input id="radius-input" type="number" inputmode="decimal" aria-label="Radius value" />
+                <div class="segmented small" role="radiogroup" aria-label="Unit" id="unit">
+                  <label><input type="radio" name="unit" value="mi" /><span>mi</span></label>
+                  <label><input type="radio" name="unit" value="km" /><span>km</span></label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="step" aria-labelledby="h-reach">
+            <h2 id="h-reach">Reach &amp; overlap</h2>
+            <div class="meter" id="coverage">
+              <div class="meter-head">
+                <span>Share of the city inside a circle</span>
+                <strong id="coverage-value">–</strong>
+              </div>
+              <div class="meter-track" aria-hidden="true">
+                <div class="meter-fill" id="coverage-fill"></div>
+                <div class="meter-tick" id="coverage-tick"></div>
+              </div>
+            </div>
+            <p class="callout" id="coverage-warning" hidden></p>
+            <label class="switch">
+              <input type="checkbox" id="thin" />
+              <span class="switch-ui" aria-hidden="true"></span>
+              <span class="switch-text">
+                Thin out overlapping circles
+                <small id="thin-detail">&nbsp;</small>
+              </span>
+            </label>
+          </section>
+
+          <div class="alerts" id="alerts" role="status" aria-live="polite"></div>
+
+          <section class="step export" aria-labelledby="h-export">
+            <h2 id="h-export"><span class="step-n">3</span>Export</h2>
+            <button type="button" class="btn primary" id="btn-csv">Download CSV</button>
+            <div class="btn-row">
+              <button type="button" class="btn" id="btn-copy">Copy</button>
+              <button type="button" class="btn" id="btn-geojson">GeoJSON</button>
+              <button type="button" class="btn" id="btn-share">Copy link</button>
+            </div>
+            <p class="format-note" id="format-note">&nbsp;</p>
+            <p class="status" id="export-status" aria-live="polite"></p>
+            <p class="service" id="service"><span class="dot"></span><span id="service-text">Export service: checking…</span></p>
+          </section>
+        </div>
+
+        <footer class="attribution">
+          <p>
+            Data: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>,
+            release <span id="release">–</span> ·
+            <a href="https://github.com/" id="repo-link" target="_blank" rel="noopener">How it works &amp; data quality</a>
+          </p>
+          <details>
+            <summary>Sources &amp; licenses</summary>
+            <p id="attribution"></p>
+          </details>
+        </footer>
+      </aside>
+
+      <main class="stage">
+        <div id="map" role="region" aria-label="Map of the selected brand's locations"></div>
+        <div class="legend" aria-hidden="true">
+          <span><i class="lg-in"></i>Targeted</span>
+          <span><i class="lg-out"></i>Left out</span>
+          <span><i class="lg-ring"></i>Heavy overlap</span>
+        </div>
+        <div class="fatal" id="fatal" hidden>
+          <h2>Couldn’t load the city data</h2>
+          <p id="fatal-detail">Check your connection and try again.</p>
+          <button type="button" class="btn primary" id="fatal-retry">Try again</button>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

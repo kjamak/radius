@@ -21,9 +21,9 @@ services:
     staticPublishPath: ./dist
     autoDeployTrigger: checksPass
     envVars:
-      # Public URL of radius-api, e.g. https://radius-api.onrender.com (asked for on first deploy).
+      # Public URL of radius-api (Render added the -nc8s suffix; update this if the API moves).
       - key: VITE_API_URL
-        sync: false
+        value: https://radius-api-nc8s.onrender.com
     headers:
       - path: /assets/*
         name: Cache-Control

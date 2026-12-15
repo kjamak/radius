@@ -182,9 +182,12 @@ def write_json(path: Path, data: Any) -> int:
     return path.stat().st_size
 
 
-def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    manifest = json.loads(config.RAW_MANIFEST.read_text())
+OUTPUT_FILES = ("meta.json", "brands.json", "places.json", "city.json")
+
+
+def build(raw_dir: Path, out_dir: Path, report_path: Path) -> dict[str, int]:
+    """Run stage 2. Returns output file sizes in bytes."""
+    manifest = json.loads((raw_dir / config.RAW_MANIFEST.name).read_text())
     if manifest["release"] != config.RELEASE:
         raise SystemExit(
             f"Snapshot is release {manifest['release']} but config pins {config.RELEASE}; "
@@ -195,12 +198,12 @@ def main() -> None:
         duplicate_m=config.DUPLICATE_METERS,
         min_brand_locations=config.MIN_BRAND_LOCATIONS,
     )
-    places = load_places(config.RAW_PLACES)
+    places = load_places(raw_dir / config.RAW_PLACES.name)
     result = clean(places, thresholds)
     brands = brand_rows(result)
     rows = location_rows(result)
     validate(brands, rows)
-    city = simplify_city(config.RAW_CITY)
+    city = simplify_city(raw_dir / config.RAW_CITY.name)
 
     meta = {
         "release": config.RELEASE,
@@ -215,17 +218,19 @@ def main() -> None:
         "place_fields": list(PLACE_FIELDS),
     }
 
-    config.OUT_DIR.mkdir(parents=True, exist_ok=True)
-    sizes = {
-        "meta.json": write_json(config.OUT_DIR / "meta.json", meta),
-        "brands.json": write_json(config.OUT_DIR / "brands.json", brands),
-        "places.json": write_json(config.OUT_DIR / "places.json", rows),
-        "city.json": write_json(config.OUT_DIR / "city.json", city),
-    }
-    config.QUALITY_REPORT.write_text(render_report(places, result, thresholds, manifest))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    contents = dict(zip(OUTPUT_FILES, (meta, brands, rows, city), strict=True))
+    sizes = {name: write_json(out_dir / name, data) for name, data in contents.items()}
+    report_path.write_text(render_report(places, result, thresholds, manifest))
+    log.info("%d brands, %d locations", len(brands), sum(len(r) for r in rows.values()))
+    return sizes
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    sizes = build(config.RAW_DIR, config.OUT_DIR, config.QUALITY_REPORT)
     for name, size in sizes.items():
         log.info("%-12s %8.1f KB", name, size / 1024)
-    log.info("%d brands, %d locations", len(brands), sum(len(r) for r in rows.values()))
 
 
 if __name__ == "__main__":

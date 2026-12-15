@@ -7,7 +7,11 @@ Steps, per brand:
 2. match_by_name     claim unbranded places whose exact normalized name is a brand alias
 3. base_exclusion    closed / low-confidence
 4. find_duplicates   same brand within DUPLICATE_METERS (grid index)
-5. spread_distances  farthest-point order, so "thin out" is a single threshold
+5. trust check       brand tag whose place name doesn't mention the brand; name-only match
+6. spread_distances  farthest-point order, so "thin out" is a single threshold
+
+A store-locator spot-check (data/spot-check.md) found name-only matches and mismatched
+brand tags were mostly wrong, so step 5 excludes them by default; users can re-include.
 """
 
 from __future__ import annotations
@@ -28,6 +32,8 @@ class Exclusion(StrEnum):
     CLOSED = "closed"
     LOW_CONFIDENCE = "low_confidence"
     DUPLICATE = "duplicate"
+    NAME_MISMATCH = "name_mismatch"  # brand tag, but the name doesn't mention the brand
+    NAME_ONLY = "name_only"  # no brand tag; matched by name alone
 
 
 class Match(StrEnum):
@@ -213,7 +219,66 @@ def match_by_name(
     return matched
 
 
-# --- 3-5. per-brand cleaning -----------------------------------------------------------
+# Words too generic to show that a place name mentions a brand.
+GENERIC_WORDS = frozenset(
+    {
+        "a",
+        "and",
+        "the",
+        "of",
+        "co",
+        "company",
+        "inc",
+        "llc",
+        "store",
+        "stores",
+        "shop",
+        "coffee",
+        "cafe",
+        "tea",
+        "bank",
+        "atm",
+        "grill",
+        "mexican",
+        "pharmacy",
+        "market",
+        "restaurant",
+        "bar",
+        "kitchen",
+        "center",
+        "services",
+        "service",
+        "insurance",
+    }
+)
+# AllThePlaces scrapes brands' own store locators, which often name a store by its
+# neighbourhood ("Sunset / Noriega"), so its names are not checked.
+SELF_NAMED_SOURCES = frozenset({"AllThePlaces"})
+
+
+def name_mentions_brand(place_name: str | None, brand_variants: Iterable[str]) -> bool:
+    """'Starbucks Coffee Company' mentions 'Starbucks'; 'Red Bay Coffee' doesn't mention
+    "Peet's Coffee". Compares distinctive words, also with spaces removed ('Mc Donalds')."""
+    name = normalize_name(place_name or "")
+    words, squashed = set(name.split()), name.replace(" ", "")
+    for variant in brand_variants:
+        tokens = [t for t in normalize_name(variant).split() if t not in GENERIC_WORDS]
+        if not tokens:  # brand name is all generic words: compare it whole
+            tokens = [normalize_name(variant).replace(" ", "")]
+        if any(t in words or t in squashed for t in tokens):
+            return True
+    return False
+
+
+def is_name_mismatch(place: RawPlace, match: Match, brand: Brand) -> bool:
+    return (
+        match is Match.BRAND
+        and not SELF_NAMED_SOURCES.intersection(place.datasets)
+        and not name_mentions_brand(place.name, brand.variants)
+    )
+
+
+# --- 3-6. per-brand cleaning -----------------------------------------------------------
 
 
 def base_exclusion(place: RawPlace, min_confidence: float) -> Exclusion | None:
@@ -224,9 +289,11 @@ def base_exclusion(place: RawPlace, min_confidence: float) -> Exclusion | None:
     return None
 
 
-def rank_key(place: RawPlace, match: Match) -> tuple[bool, bool, float, str]:
-    """Best record first: confirmed open, brand-field match, confidence, id."""
-    return (place.status != "open", match != Match.BRAND, -place.confidence, place.id)
+def rank_key(
+    place: RawPlace, match: Match, mismatch: bool = False
+) -> tuple[bool, bool, bool, float, str]:
+    """Best record first: confirmed open, brand-field match, name agrees, confidence, id."""
+    return (place.status != "open", match != Match.BRAND, mismatch, -place.confidence, place.id)
 
 
 def find_duplicates(ranked: Sequence[RawPlace], meters: float) -> dict[str, str]:
@@ -274,25 +341,52 @@ def spread_distances(ranked: Sequence[RawPlace]) -> dict[str, int | None]:
     return result
 
 
+def exclusion_for(
+    place: RawPlace,
+    match: Match,
+    *,
+    base: Exclusion | None,
+    duplicate: bool,
+    mismatch: bool,
+) -> Exclusion | None:
+    """One reason per location, most fundamental first."""
+    if base is not None:
+        return base
+    if duplicate:
+        return Exclusion.DUPLICATE
+    if mismatch:
+        return Exclusion.NAME_MISMATCH
+    if match is Match.NAME:
+        return Exclusion.NAME_ONLY
+    return None
+
+
 def clean_brand(
-    brand_id: str, members: Sequence[tuple[RawPlace, Match]], t: Thresholds
+    brand: Brand, members: Sequence[tuple[RawPlace, Match]], t: Thresholds
 ) -> list[Location]:
-    ranked = sorted(members, key=lambda m: rank_key(*m))
+    mismatch = {p.id: is_name_mismatch(p, m, brand) for p, m in members}
+    ranked = sorted(members, key=lambda m: rank_key(m[0], m[1], mismatch[m[0].id]))
     base = {p.id: base_exclusion(p, t.min_confidence) for p, _ in ranked}
+    # Duplicates are found among every plausible record, so re-including name-only
+    # matches later does not bring back copies of stores that are already in.
     candidates = [p for p, _ in ranked if base[p.id] is None]
     duplicates = find_duplicates(candidates, t.duplicate_m)
-    kept = [p for p in candidates if p.id not in duplicates]
-    spread = spread_distances(kept)
+    excluded = {
+        p.id: exclusion_for(
+            p, m, base=base[p.id], duplicate=p.id in duplicates, mismatch=mismatch[p.id]
+        )
+        for p, m in ranked
+    }
+    spread = spread_distances([p for p, _ in ranked if excluded[p.id] is None])
 
     locations = []
     for place, match in ranked:
-        excluded = base[place.id] or (Exclusion.DUPLICATE if place.id in duplicates else None)
         locations.append(
             Location(
                 place=place,
-                brand_id=brand_id,
+                brand_id=brand.id,
                 match=match,
-                excluded=excluded,
+                excluded=excluded[place.id],
                 duplicate_of=duplicates.get(place.id),
                 spread_m=spread.get(place.id),
             )
@@ -321,7 +415,7 @@ def clean(places: Sequence[RawPlace], t: Thresholds) -> CleanResult:
 
     locations: dict[str, list[Location]] = {}
     for bid in sorted(members):
-        cleaned = clean_brand(bid, members[bid], t)
+        cleaned = clean_brand(brands[bid], members[bid], t)
         if len(cleaned) >= t.min_brand_locations and any(not loc.excluded for loc in cleaned):
             locations[bid] = cleaned
     kept_brands = {bid: brands[bid] for bid in locations}

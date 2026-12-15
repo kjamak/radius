@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+from dataclasses import replace
 
 import pytest
 
@@ -13,6 +14,8 @@ from pipeline.clean import (
     clean,
     find_duplicates,
     group_brands,
+    is_name_mismatch,
+    name_mentions_brand,
     normalize_name,
     spread_distances,
 )
@@ -108,6 +111,7 @@ def test_unbranded_place_matched_by_alias_from_branded_names() -> None:
     locs = result.locations["starbucks"]
     by_id = {loc.place.id: loc for loc in locs}
     assert by_id[places[2].id].match is Match.NAME
+    assert by_id[places[2].id].excluded is Exclusion.NAME_ONLY  # found, but off by default
     assert places[3].id not in by_id
 
 
@@ -210,6 +214,10 @@ def test_clean_marks_every_reason_and_skips_tiny_brands() -> None:
         place(pid="dup", lat=37.77 + 10 * DEG_PER_M, confidence=0.8),
         place(pid="solo", brand="One Off Cafe", name="One Off Cafe"),
     ]
+    places += [
+        place(pid="redbay", name="Red Bay Coffee", lon=-122.39),
+        place(pid="byname", brand=None, lon=-122.38),
+    ]
     result = clean(places, T)
     assert set(result.locations) == {"starbucks"}
     reasons = {loc.place.id: loc.excluded for loc in result.locations["starbucks"]}
@@ -218,6 +226,51 @@ def test_clean_marks_every_reason_and_skips_tiny_brands() -> None:
         "closed": Exclusion.CLOSED,
         "doubt": Exclusion.LOW_CONFIDENCE,
         "dup": Exclusion.DUPLICATE,
+        "redbay": Exclusion.NAME_MISMATCH,
+        "byname": Exclusion.NAME_ONLY,
     }
     dup = next(loc for loc in result.locations["starbucks"] if loc.place.id == "dup")
     assert dup.duplicate_of == "ok"
+
+
+@pytest.mark.parametrize(
+    ("name", "variants", "expected"),
+    [
+        ("Starbucks Coffee Company", ["Starbucks"], True),
+        ("Peet's Coffee", ["Peet's Coffee"], True),
+        ("Red Bay Coffee", ["Peet's Coffee"], False),  # 'coffee' alone proves nothing
+        ("Chipotle", ["Chipotle Mexican Grill"], True),
+        ("Mc Donald's", ["McDonald's"], True),
+        ("Rodeway Inn Civic Center", ["Choice Hotels"], False),
+        ("Chase ATM", ["Chase"], True),
+        (None, ["Chase"], False),
+        ("The Bank", ["The Bank"], True),  # brand made only of generic words
+    ],
+)
+def test_name_mentions_brand(name: str | None, variants: list[str], expected: bool) -> None:
+    assert name_mentions_brand(name, variants) is expected
+
+
+def test_self_named_sources_are_not_checked() -> None:
+    brands, _ = group_brands([place(brand="Walgreens")])
+    (walgreens,) = brands.values()
+    store = place(name="Sunset / Noriega", brand="Walgreens")
+    scraped = replace(store, datasets=("AllThePlaces",))
+    assert is_name_mismatch(store, Match.BRAND, walgreens)
+    assert not is_name_mismatch(scraped, Match.BRAND, walgreens)
+
+
+def test_mismatched_record_is_not_kept_over_a_real_one() -> None:
+    real = place(pid="real", name="Peet's Coffee", brand="Peet's Coffee", confidence=0.9)
+    wrong = place(
+        pid="wrong",
+        name="Red Bay Coffee",
+        brand="Peet's Coffee",
+        confidence=0.99,
+        lat=real.lat + 5 * DEG_PER_M,
+    )
+    other = place(pid="other", name="Peet's Coffee", brand="Peet's Coffee", lon=-122.3)
+    result = clean([real, wrong, other], T)
+    reasons = {loc.place.id: loc.excluded for loc in result.locations["peets-coffee"]}
+    assert reasons["real"] is None
+    assert reasons["wrong"] is Exclusion.DUPLICATE

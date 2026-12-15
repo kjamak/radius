@@ -75,7 +75,14 @@ def _funnel(
             f"| {excluded[Exclusion.LOW_CONFIDENCE]:,} |",
             f"| Excluded: duplicate within {t.duplicate_m:g} m "
             f"| {excluded[Exclusion.DUPLICATE]:,} |",
+            f"| Excluded: brand tag, but the name doesn't mention the brand "
+            f"| {excluded[Exclusion.NAME_MISMATCH]:,} |",
+            f"| Excluded: matched by name only (no brand tag) "
+            f"| {excluded[Exclusion.NAME_ONLY]:,} |",
             f"| **Included by default** | **{included:,}** |\n",
+            "Name-only and name-mismatch locations are excluded by default because a "
+            "store-locator spot-check found most of them wrong ([spot-check.md](spot-check.md)); "
+            "users can switch them back on.\n",
         ]
     )
 
@@ -83,10 +90,11 @@ def _funnel(
 def _brand_coverage(result: CleanResult) -> str:
     lines = [
         "## Brand field coverage\n",
-        "Overture's `brand` field is the obvious way to find a chain, but it misses many "
-        "stores. For the largest brands, this is how many locations came from the brand "
-        "field versus an exact match on the place name (after normalization, against "
-        "names the brand's own branded places use):\n",
+        "Overture's `brand` field is the obvious way to find a chain, but many places that "
+        "carry a chain's exact name have no brand tag. For the largest brands, this is how "
+        "many locations came from the brand field versus an exact match on the place name "
+        "(after normalization, against names the brand's own branded places use). Name-only "
+        "matches are shown to users but excluded by default:\n",
         "| Brand | From brand field | From name | Name share |\n|---|---:|---:|---:|",
     ]
     top = sorted(result.locations.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:15]

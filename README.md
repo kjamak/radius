@@ -1,6 +1,6 @@
 # Radius
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/kjamak/radius/actions/workflows/ci.yml/badge.svg)](https://github.com/kjamak/radius/actions/workflows/ci.yml)
 
 **Pick a competitor brand in San Francisco and get a ready-to-upload list of Meta or Google Ads radius targets around every one of its open locations, with every exclusion explained.**
 

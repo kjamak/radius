@@ -231,7 +231,7 @@ class App {
       if (selectedIds.has(loc.id)) return "in";
       return loc.excluded && !s.include.has(loc.excluded) ? "out" : "thinned";
     });
-    if (opts.fit) this.map.fitTo(bounds(selected.length ? selected : all));
+    if (opts.fit) this.map.fitTo(bounds(selected.length ? selected : all, radiusM));
 
     // Tally
     $("count").textContent = String(selected.length);
@@ -304,8 +304,8 @@ class App {
     $("btn-csv").textContent = google ? "Download Ads Editor CSV" : "Download CSV for Meta";
     $("btn-copy").textContent = google ? "Copy locations" : "Copy JSON";
     $("format-note").textContent = google
-      ? "One row per radius target, e.g. (1mi:37.78:-122.41), in Google Ads Editor’s Location column. Import, then set the campaign name."
-      : "Fields match Meta’s custom_locations targeting (latitude, longitude, radius, distance_unit). Copy gives the JSON for a targeting spec.";
+      ? "Google Ads Editor import: one (radius:lat:long) target per row."
+      : "Meta custom_locations fields. Copy gives targeting-spec JSON.";
 
     window.history.replaceState(null, "", serializeState(s));
   }

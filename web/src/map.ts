@@ -164,7 +164,7 @@ export function createMap(opts: MapOptions): MapView {
       if (!bbox) return;
       const [w, s, e, n] = bbox;
       whenReady(() => {
-        map.fitBounds(new LngLatBounds([w, s], [e, n]), { padding: 56, maxZoom: 14.5, duration: 600 });
+        map.fitBounds(new LngLatBounds([w, s], [e, n]), { padding: 24, maxZoom: 14.5, duration: 600 });
       });
     },
     showPopup(anchor, content) {

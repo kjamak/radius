@@ -110,9 +110,12 @@ export function outsideMask(city: CityFeature): Feature<Polygon> {
   return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [world, ...holes] } };
 }
 
-export function bounds(locations: readonly Location[]): [number, number, number, number] | null {
+/** Bounding box of the locations, grown by padM so whole circles fit. */
+export function bounds(locations: readonly Location[], padM = 0): [number, number, number, number] | null {
   if (!locations.length) return null;
   const lons = locations.map((l) => l.lon);
   const lats = locations.map((l) => l.lat);
-  return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  const dLat = padM / (R * RAD);
+  const dLon = dLat / Math.cos(((Math.min(...lats) + Math.max(...lats)) / 2) * RAD);
+  return [Math.min(...lons) - dLon, Math.min(...lats) - dLat, Math.max(...lons) + dLon, Math.max(...lats) + dLat];
 }
